@@ -1,5 +1,7 @@
 # slotting-optimizer
 
+[![ci](https://github.com/andrew-myers-collab/slotting-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/andrew-myers-collab/slotting-optimizer/actions/workflows/ci.yml)
+
 ## Problem
 
 In many pick warehouses, fast-moving items sit far from the dock, and items that ship together sit in different aisles. Pickers walk too far. This tool reads order history and a single-level rack layout, proposes new pick locations, and simulates the walking distance before and after. The test uses orders that the optimizer did not see (a holdout set), so the saving is not measured on the same data that produced the plan.
