@@ -1,0 +1,251 @@
+{
+  "seed": 3,
+  "note": "Ranks are the Zipf ranks used to draw order lines (rank 1 is the most frequent).",
+  "top12_amb": [
+    {
+      "rank": 1,
+      "item": "DEMO-3040",
+      "location": "A08-B14"
+    },
+    {
+      "rank": 2,
+      "item": "DEMO-3084",
+      "location": "A08-B16"
+    },
+    {
+      "rank": 3,
+      "item": "DEMO-3072",
+      "location": "A08-B12"
+    },
+    {
+      "rank": 4,
+      "item": "DEMO-3094",
+      "location": "A07-B14"
+    },
+    {
+      "rank": 5,
+      "item": "DEMO-3091",
+      "location": "A08-B11"
+    },
+    {
+      "rank": 6,
+      "item": "DEMO-3052",
+      "location": "A08-B15"
+    },
+    {
+      "rank": 7,
+      "item": "DEMO-3053",
+      "location": "A07-B04"
+    },
+    {
+      "rank": 8,
+      "item": "DEMO-3117",
+      "location": "A08-B17"
+    },
+    {
+      "rank": 9,
+      "item": "DEMO-3024",
+      "location": "A07-B20"
+    },
+    {
+      "rank": 10,
+      "item": "DEMO-3036",
+      "location": "A07-B11"
+    },
+    {
+      "rank": 11,
+      "item": "DEMO-3080",
+      "location": "A08-B18"
+    },
+    {
+      "rank": 12,
+      "item": "DEMO-3029",
+      "location": "A07-B08"
+    }
+  ],
+  "locked": [
+    {
+      "rank": 1,
+      "item": "DEMO-3040",
+      "location": "A08-B14"
+    },
+    {
+      "rank": 2,
+      "item": "DEMO-3084",
+      "location": "A08-B16"
+    },
+    {
+      "rank": 62,
+      "item": "DEMO-3033",
+      "location": "A08-B13"
+    }
+  ],
+  "affinity_pairs": [
+    {
+      "items": [
+        "DEMO-3024",
+        "DEMO-3019"
+      ],
+      "locations": [
+        "A07-B20",
+        "A04-B09"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3036",
+        "DEMO-3116"
+      ],
+      "locations": [
+        "A07-B11",
+        "A03-B02"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3029",
+        "DEMO-3041"
+      ],
+      "locations": [
+        "A07-B08",
+        "A01-B19"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3080",
+        "DEMO-3008"
+      ],
+      "locations": [
+        "A08-B18",
+        "A04-B04"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3110",
+        "DEMO-3012"
+      ],
+      "locations": [
+        "A06-B14",
+        "A03-B15"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3079",
+        "DEMO-3066"
+      ],
+      "locations": [
+        "A06-B19",
+        "A02-B18"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3001",
+        "DEMO-3087"
+      ],
+      "locations": [
+        "A06-B08",
+        "A01-B10"
+      ],
+      "probability": 0.4
+    },
+    {
+      "items": [
+        "DEMO-3102",
+        "DEMO-3026"
+      ],
+      "locations": [
+        "A08-B20",
+        "A03-B16"
+      ],
+      "probability": 0.4
+    }
+  ],
+  "dead_items": [
+    "DEMO-3009",
+    "DEMO-3017",
+    "DEMO-3031",
+    "DEMO-3048",
+    "DEMO-3061",
+    "DEMO-3070",
+    "DEMO-3075",
+    "DEMO-3076",
+    "DEMO-3078",
+    "DEMO-3081"
+  ],
+  "cold_items": [
+    "DEMO-3004",
+    "DEMO-3023",
+    "DEMO-3050",
+    "DEMO-3086",
+    "DEMO-3114",
+    "DEMO-3118"
+  ],
+  "cold_item_on_amb": {
+    "item": "DEMO-3023",
+    "location": "A04-B17"
+  },
+  "empty_locations": [
+    "A01-B06",
+    "A01-B07",
+    "A01-B09",
+    "A01-B11",
+    "A01-B14",
+    "A01-B15",
+    "A01-B16",
+    "A01-B17",
+    "A01-B20",
+    "A02-B06",
+    "A02-B09",
+    "A02-B10",
+    "A02-B11",
+    "A02-B12",
+    "A02-B13",
+    "A02-B14",
+    "A02-B15",
+    "A02-B16",
+    "A02-B17",
+    "A02-B19",
+    "A02-B20",
+    "A03-B01",
+    "A03-B07",
+    "A03-B08",
+    "A03-B09",
+    "A03-B10",
+    "A03-B11",
+    "A03-B12",
+    "A03-B13",
+    "A03-B14",
+    "A03-B18",
+    "A03-B19",
+    "A04-B07",
+    "A04-B13",
+    "A05-B19",
+    "A08-B01",
+    "A08-B02",
+    "A08-B04",
+    "A08-B08",
+    "A08-B10"
+  ],
+  "unknown_order_items": [
+    "DEMO-9901",
+    "DEMO-9902",
+    "DEMO-9903",
+    "DEMO-9904"
+  ],
+  "unknown_order_lines": 4,
+  "expected": {
+    "holdout_reduction_full_min_pct": 20.0,
+    "holdout_reduction_budget_min_pct": 10.0,
+    "budget_max_moves": 30
+  }
+}
