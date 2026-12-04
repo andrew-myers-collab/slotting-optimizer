@@ -128,3 +128,7 @@ The optimizer fits the plan to the train orders. A saving measured on those same
 R. de Koster, T. Le-Duc, and K. J. Roodbergen, "Design and control of warehouse order picking: a literature review", European Journal of Operational Research 182(2), 2007, pp. 481-501. Source for the return routing policy and turnover-based storage.
 
 All data is synthetic.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
