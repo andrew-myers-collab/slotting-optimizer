@@ -24,3 +24,5 @@ jobs:
         run: python -m unittest discover -s tests -t .
       - name: Demo
         run: python -m slotting demo
+      - name: Demo extended
+        run: python -m slotting demo --extended

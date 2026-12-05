@@ -1,8 +1,9 @@
 """Slot assignment: SLT010 turnover, SLT011 swap refinement, SLT012 budget mode."""
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 
-from .core import ZONES, InputError, coord, dock_key, route_distance
+from .core import ZONES, InputError, dock_key, point, route_distance
 
 
 @dataclass
@@ -11,20 +12,23 @@ class Plan:
     moves: list                                  # rows for moves.csv
     passes: int = 0                              # SLT011 passes run
     skipped: list = field(default_factory=list)  # budget mode: fixes not done
+    fixes: int = None                            # --fixes-outside-budget: required fixes done
+    improvements: int = None                     # --fixes-outside-budget: improvement moves
 
 
 class Engine:
     """Hold one assignment and score a move or swap by its train distance gain."""
 
-    def __init__(self, layout, params, orders, slots):
+    def __init__(self, layout, params, orders, slots, fit=None):
         self.layout = layout
+        self.fit = fit if fit is not None and fit.active else None
         self.pitch = params.pitch
         self.orders = [tuple(sorted(set(o))) for o in orders]
         self.by_item = {}
         for k, order in enumerate(self.orders):
             for item in order:
                 self.by_item.setdefault(item, set()).add(k)
-        self.xy = {lid: (loc.aisle, coord(loc, params)[1]) for lid, loc in layout.items()}
+        self.xy = {lid: point(loc, params) for lid, loc in layout.items()}
         self.slot = dict(slots)
         self.occ = {lid: i for i, lid in self.slot.items()}
         self.pos = {i: self.xy[lid] for i, lid in self.slot.items()}
@@ -42,16 +46,16 @@ class Engine:
         return sum(self.dist)
 
     def allowed(self, items, i, loc):
-        """True if moving i to loc is a legal move or swap (same zone, no locked item)."""
+        """True if moving i to loc is a legal move or swap (same zone, no locked item, both items fit)."""
         cur = self.slot.get(i)
-        if loc == cur:
+        if loc == cur or (self.fit and not self.fit.ok(i, loc)):
             return False
         j = self.occ.get(loc)
         if j is None:
             return True
         if items[j][1] or cur is None:
             return False
-        return self.layout[cur].zone == items[j][0]
+        return self.layout[cur].zone == items[j][0] and not (self.fit and not self.fit.ok(j, cur))
 
     def gain(self, i, loc):
         """Return (distance before - after) over train orders that contain i or the occupant of loc."""
@@ -106,17 +110,75 @@ def _zone_locs(layout, zone, blocked, params):
     return [loc.loc_id for loc in sorted(locs, key=lambda loc: dock_key(loc, params))]
 
 
-def turnover(layout, items, slots, f, params):
-    """SLT010: assign the n-th item by turnover to the n-th nearest free location per zone."""
+def replen_rank(f, reps, replen_cm, total_cm, n_orders):
+    """Item weight for SLT010 with --replen-cm: f + replenishments * replen_cm / mean order distance."""
+    rank = defaultdict(int)
+    for i in set(f) | set(reps):
+        extra = Fraction(reps.get(i, 0) * replen_cm * n_orders, total_cm) if total_cm else 0
+        rank[i] = f[i] + extra
+    return rank
+
+
+def _fit_assign(fit, active, dead, locs):
+    """Give each item the nearest (active) or farthest (dead) fitting location.
+
+    A choice is kept only if the items not yet placed can still all be matched to a fitting location.
+    """
+    items = active + dead
+    cand = {i: [loc for loc in locs if fit.ok(i, loc)] for i in items}
+    owner = {}  # loc -> item: a full matching of the items
+
+    def augment(i, seen):
+        for loc in cand[i]:
+            if loc not in seen:
+                seen.add(loc)
+                if loc not in owner or augment(owner[loc], seen):
+                    owner[loc] = i
+                    return True
+        return False
+
+    for i in items:
+        if not augment(i, set()):
+            raise InputError(f"SLT017: item {i} finds no fitting location")
+    placed, out = set(), {}
+    for i in items:
+        for loc in (cand[i] if i in active else cand[i][::-1]):
+            if loc in placed:
+                continue
+            k = owner.get(loc)
+            if k != i:
+                home = next(x for x, v in owner.items() if v == i)
+                del owner[home]
+                owner[loc] = i
+                if k is not None and not augment(k, placed | {loc}):
+                    owner[loc], owner[home] = k, i  # undo, try the next location
+                    continue
+            placed.add(loc)
+            out[i] = loc
+            break
+        else:
+            raise InputError(f"SLT017: item {i} finds no fitting location")
+    return out
+
+
+def turnover(layout, items, slots, f, params, fit=None, rank=None):
+    """SLT010: assign the n-th item by turnover to the n-th nearest free location per zone.
+
+    With fit rules, each item takes the nearest free location where it fits. `rank` replaces f for the order.
+    """
+    rank = f if rank is None else rank
     blocked = _locked_locs(items, slots)
     new = {i: slots[i] for i, (_, lk) in items.items() if lk and i in slots}
     for zone in ZONES:
         locs = _zone_locs(layout, zone, blocked, params)
-        group = _by_turnover([i for i, (z, lk) in items.items() if z == zone and not lk], f)
+        group = _by_turnover([i for i, (z, lk) in items.items() if z == zone and not lk], rank)
         if len(group) > len(locs):
             raise InputError(f"SLT004: zone {zone} has {len(group)} items for {len(locs)} locations")
         active = [i for i in group if f[i] > 0]
         dead = [i for i in group if f[i] == 0]
+        if fit is not None and fit.active:
+            new.update(_fit_assign(fit, active, dead, locs))
+            continue
         new.update(zip(active, locs))
         # Items with no train lines take the farthest locations.
         new.update(zip(dead, locs[len(locs) - len(dead):]))
@@ -148,11 +210,12 @@ def refine(eng, items, f, params, max_passes=5, n_cand=30, n_near=60):
     return passes
 
 
-def budget(eng, items, f, params, max_moves, n_cand=20, n_near=60):
+def budget(eng, items, f, params, max_moves, n_cand=20, n_near=60, fixes_outside=False, stats=None):
     """SLT012: steepest moves and swaps from the current layout with at most max_moves moved items.
 
-    Unslotted items and zone mismatches are placed first; they count against the budget.
-    Return the items that could not be placed within the budget.
+    Unslotted items, zone mismatches and items that do not fit are placed first; they count against the budget.
+    With fixes_outside, they do not count: max_moves then limits only the improvement moves.
+    Return the items that could not be placed within the budget. `stats` receives fix details.
     """
     if max_moves < 0:
         raise InputError("--max-moves must be 0 or more")
@@ -172,15 +235,27 @@ def budget(eng, items, f, params, max_moves, n_cand=20, n_near=60):
             (moved.add if eng.slot.get(item) != orig.get(item) else moved.discard)(item)
 
     skipped = []
+    fit = eng.fit
     fixes = [i for i, (z, lk) in items.items()
-             if not lk and (i not in eng.slot or eng.layout[eng.slot[i]].zone != z)]
+             if not lk and (i not in eng.slot or eng.layout[eng.slot[i]].zone != z
+                            or (fit and not fit.ok(i, eng.slot[i])))]
     all_locs = {z: _zone_locs(eng.layout, z, set(), params) for z in ZONES}
+    done = []
     for i in _by_turnover(fixes, f):
-        free = next((loc for loc in all_locs[items[i][0]] if loc not in eng.occ), None)
-        if free is None or count_after(i, free) > max_moves:
+        free = next((loc for loc in all_locs[items[i][0]]
+                     if loc not in eng.occ and (not fit or fit.ok(i, loc))), None)
+        if free is None or (not fixes_outside and count_after(i, free) > max_moves):
             skipped.append(i)
             continue
         do(i, free)
+        done.append(i)
+    if fixes_outside:
+        # From here the budget counts moves away from the fixed layout.
+        orig.clear()
+        orig.update(eng.slot)
+        moved.clear()
+        if stats is not None:
+            stats["fixed"], stats["postfix"] = set(done), dict(eng.slot)
 
     blocked = _locked_locs(items, eng.slot)
     near = {z: _zone_locs(eng.layout, z, blocked, params)[:n_near] for z in ZONES}
@@ -197,6 +272,8 @@ def budget(eng, items, f, params, max_moves, n_cand=20, n_near=60):
         if best is None:
             break
         do(best[1], best[2])
+    if stats is not None:
+        stats["fixes"], stats["improvements"] = len(done), len(moved)
     return skipped
 
 
@@ -206,19 +283,25 @@ def build_moves(orig, final, f, reason):
             for i in sorted(final) if final[i] != orig.get(i)]
 
 
-def full_plan(layout, items, slots, train, params):
+def full_plan(layout, items, slots, train, params, fit=None, rank=None):
     f = train_lines(train)
-    start = turnover(layout, items, slots, f, params)
-    eng = Engine(layout, params, train, start)
-    passes = refine(eng, items, f, params)
+    start = turnover(layout, items, slots, f, params, fit, rank)
+    eng = Engine(layout, params, train, start, fit)
+    passes = refine(eng, items, f if rank is None else rank, params)
     final = dict(eng.slot)
     moves = build_moves(slots, final, f, lambda i: "SWAP" if final[i] != start[i] else "TURNOVER")
     return Plan(final, moves, passes)
 
 
-def budget_plan(layout, items, slots, train, params, max_moves):
+def budget_plan(layout, items, slots, train, params, max_moves, fit=None, fixes_outside=False):
     f = train_lines(train)
-    eng = Engine(layout, params, train, slots)
-    skipped = budget(eng, items, f, params, max_moves)
+    eng = Engine(layout, params, train, slots, fit)
+    stats = {}
+    skipped = budget(eng, items, f, params, max_moves, fixes_outside=fixes_outside, stats=stats)
     final = dict(eng.slot)
-    return Plan(final, build_moves(slots, final, f, lambda i: "BUDGET"), skipped=skipped)
+    fixed, post = stats.get("fixed", ()), stats.get("postfix", {})
+    moves = build_moves(slots, final, f, lambda i: "FIX" if i in fixed and final[i] == post[i] else "BUDGET")
+    plan = Plan(final, moves, skipped=skipped)
+    if fixes_outside:
+        plan.fixes, plan.improvements = stats["fixes"], stats["improvements"]
+    return plan
