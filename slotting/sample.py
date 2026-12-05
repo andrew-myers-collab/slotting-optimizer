@@ -9,6 +9,9 @@ from itertools import accumulate
 AISLES, BAYS = 8, 20
 N_ITEMS, N_ACTIVE, N_ORDERS = 120, 110, 2000
 LINE_COUNTS, LINE_WEIGHTS = [1, 2, 3, 4, 5], [25, 30, 25, 12, 8]
+# --v2: level -> (max cube cm3, max weight kg or None for no limit). Heavy items (18 and 24 kg) belong on levels 1-2.
+V2_LEVELS = {1: (60000, 40), 2: (30000, 40), 3: (15000, None)}
+V2_HEAVY_KG, V2_HEAVY_MAX_LEVEL = 15, 2
 
 
 def _write(path, header, rows):
@@ -32,7 +35,11 @@ def _make_pairs(rng):
     return pairs
 
 
-def generate(out_dir, seed=3):
+def generate(out_dir, seed=3, v2=False):
+    """Write the sample. With v2, add three rack levels, cube, weight, quantity and slot_units.
+
+    The v2 steps run after every v1 step, so the v1 part of the random stream does not change.
+    """
     rng = random.Random(seed)
     os.makedirs(out_dir, exist_ok=True)
     locs = [(f"A{a:02d}-B{b:02d}", a, b, "COLD" if a == AISLES and b <= 10 else "AMB")
@@ -112,12 +119,45 @@ def generate(out_dir, seed=3):
     for k, item in zip(rng.sample(range(N_ORDERS), 4), unknown):
         orders[k][2].append(item)
 
-    _write(os.path.join(out_dir, "layout.csv"), ["location_id", "aisle", "bay", "zone"], locs)
-    _write(os.path.join(out_dir, "items.csv"), ["item", "zone", "locked"],
-           [(i, "COLD" if i in cold else "AMB", int(i in locked)) for i in ids])
+    item_rows = [(i, "COLD" if i in cold else "AMB", int(i in locked)) for i in ids]
+    order_rows = [(oid, day, item) for oid, day, items in orders for item in items]
+    layout_head, item_head, order_head = ["location_id", "aisle", "bay", "zone"], ["item", "zone", "locked"],         ["order_id", "order_date", "item"]
+    v2_note = {}
+    if v2:
+        cube = {i: rng.choice([2000, 6000, 12000, 25000, 50000]) for i in ids}
+        weight = {i: rng.choice([1, 3, 8, 14, 18, 24]) for i in ids}
+        units = {i: rng.choice([10, 20, 40, 80]) for i in ids}
+        # Each item takes a random level where it fits, so the current layout fits except the planted items.
+        level = {i: rng.choice([lv for lv, (c, _) in V2_LEVELS.items()
+                                if cube[i] <= c and not (weight[i] >= V2_HEAVY_KG and lv > V2_HEAVY_MAX_LEVEL)])
+                 for i in sorted(slot)}
+        heavy = sorted(i for i in slot if weight[i] >= V2_HEAVY_KG and i not in locked)
+        unfit = sorted(rng.sample(heavy, 2))
+        for i in unfit:
+            level[i] = 3  # a heavy item on level 3 breaks the heavy rule (SLT016)
+        slot = {i: f"{slot[i]}-L{level[i]}" for i in slot}
+        base = locs
+        locs = [(f"{lid}-L{lv}", a, b, z) for lid, a, b, z in base for lv in V2_LEVELS]
+        layout_rows = [(f"{lid}-L{lv}", a, b, z, lv, V2_LEVELS[lv][0], V2_LEVELS[lv][1] or "")
+                       for lid, a, b, z in base for lv in V2_LEVELS]
+        layout_head += ["level", "max_cube_cm3", "max_weight_kg"]
+        item_head += ["cube_cm3", "weight_kg", "slot_units"]
+        item_rows = [r + (cube[r[0]], weight[r[0]], units[r[0]]) for r in item_rows]
+        order_head.append("qty")
+        order_rows = [r + (rng.choice([1, 1, 1, 2, 3, 5, 10]),) for r in order_rows]
+        taken, empty_reserved = set(slot.values()), []
+        v2_note = {"v2": {"levels": {str(k): {"max_cube_cm3": c, "max_weight_kg": w}
+                                     for k, (c, w) in V2_LEVELS.items()},
+                          "heavy_kg": V2_HEAVY_KG, "heavy_max_level": V2_HEAVY_MAX_LEVEL,
+                          "heavy_items_on_level_3": unfit,
+                          "note": "These items are heavy and sit on level 3 (SLT016). Run with "
+                                  "--heavy-kg 15 --heavy-max-level 2 --level-cm 1:0,2:0,3:150."}}
+    else:
+        layout_rows = locs
+    _write(os.path.join(out_dir, "layout.csv"), layout_head, layout_rows)
+    _write(os.path.join(out_dir, "items.csv"), item_head, item_rows)
     _write(os.path.join(out_dir, "current_slots.csv"), ["item", "location_id"], sorted(slot.items()))
-    _write(os.path.join(out_dir, "orders.csv"), ["order_id", "order_date", "item"],
-           [(oid, day, item) for oid, day, items in orders for item in items])
+    _write(os.path.join(out_dir, "orders.csv"), order_head, order_rows)
     planted = {
         "seed": seed,
         "note": "Ranks are the Zipf ranks used to draw order lines (rank 1 is the most frequent).",
@@ -133,6 +173,7 @@ def generate(out_dir, seed=3):
         "expected": {"holdout_reduction_full_min_pct": 20.0,
                      "holdout_reduction_budget_min_pct": 10.0, "budget_max_moves": 30},
     }
+    planted.update(v2_note)
     with open(os.path.join(out_dir, "planted.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(planted, fh, indent=2)
         fh.write("\n")

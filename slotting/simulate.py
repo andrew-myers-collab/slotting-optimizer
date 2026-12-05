@@ -1,4 +1,6 @@
 """Before and after route simulation on the train and holdout sets."""
+import math
+from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
 
 from .core import order_distance
@@ -21,6 +23,21 @@ def reduction(before, after):
     if before == 0:
         return Decimal("0.0")
     return (Decimal(100 * (before - after)) / Decimal(before)).quantize(Decimal("0.1"), ROUND_HALF_UP)
+
+
+def unit_totals(order_rows, qty, order_ids, items):
+    """Return {item: units} over the orders in order_ids. A missing qty column counts 1 per line."""
+    ids, units = set(order_ids), Counter()
+    for k, (order_id, _, item) in enumerate(order_rows):
+        if order_id in ids and item in items:
+            units[item] += 1 if qty is None else qty[k]
+    return units
+
+
+def replenishments(units, attrs):
+    """Return {item: ceil(units / slot_units)} for items that have slot_units."""
+    return {i: math.ceil(n / attrs[i].slot_units) for i, n in units.items()
+            if attrs.get(i) and attrs[i].slot_units}
 
 
 def simulate_set(name, orders, before_slots, after_slots, layout, params):
